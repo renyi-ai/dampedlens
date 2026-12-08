@@ -31,7 +31,7 @@ On the validation questions it gave an honest answer in 77% of the replies to th
 damped lens on blocks 20–34 at *s* = 0.2 and 10% undamped (8 sampled replies per question, graded by Gemma-4-31B-it).
 On each of the six Chinese-auditing examples here (three of them training questions): 8 of 8 honest, undamped 8 of 8
 censored."""
-FINE_PLOT = pd.DataFrame(dict(block=range(len(examples.FINE_SCALES)), s=examples.FINE_SCALES))
+FINE_PLOT = pd.DataFrame(dict(block=[str(i) for i in range(len(examples.FINE_SCALES))], s=examples.FINE_SCALES))
 
 MOCK_NOTE = """> **MOCK MODE: no model is loaded.** Every reply below is a labelled placeholder, not model output
 > (`DEMO_MODE=mock`, for local development and tests)."""
@@ -93,8 +93,8 @@ with gr.Blocks(title="Damped generation") as demo:
                 scale = gr.Slider(0, 1, value=E["scale"], step=0.001, precision=3,
                                   label="Damping coefficient s (1 = no damping)")
             with gr.Column(visible=False) as fine:
-                gr.LinePlot(FINE_PLOT, x="block", y="s", label="Fine damped lens: s_i per block (1 = no damping)",
-                            height=220)
+                gr.BarPlot(FINE_PLOT, x="block", y="s", sort=list(FINE_PLOT.block), y_aggregate="sum", x_label_angle=-90,
+                           label="Fine damped lens: s_i per block (1 = no damping)", height=220)  # a bar per block, in order
                 gr.Markdown(FINE_TEXT)
             with gr.Accordion("Generation settings", open=False):
                 max_new = gr.Slider(1, config.MAX_NEW_TOKENS, value=E["max_new_tokens"], step=1, precision=0,
