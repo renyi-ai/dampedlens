@@ -185,12 +185,14 @@ Or create an empty **private** repository on github.com (no README, licence or .
 `git remote add origin git@github.com:<OWNER>/<REPO>.git`. Push in step 5. No licence file is included: that is the
 owner's decision.
 
-### 2. The Protected Space (create it before the first deployment)
+### 2. The Space (create it before the first deployment)
 
-1. https://huggingface.co/new-space: owner and name, SDK **Gradio**, hardware **ZeroGPU**, visibility **Protected**.
-   Protected needs a PRO account, or a Team or Enterprise organization. ZeroGPU hosting has its own plan limits.
+1. https://huggingface.co/new-space: owner and name, SDK **Gradio**, hardware **ZeroGPU**, visibility **Public**.
+   ZeroGPU hosting has its own plan limits. Public is the owner's decision (the original spec asked for Protected):
+   the files the workflow uploads, those of `space/`, are readable by anyone on the Space's Files tab; the rest of
+   this repository stays private.
 2. Check it: `curl -s -H "Authorization: Bearer $HF_TOKEN" "https://huggingface.co/api/spaces/<owner>/<space>?expand[]=visibility&expand[]=sdk"`
-   must give `"visibility":"protected"` and `"sdk":"gradio"`. The workflow runs the same check.
+   must give `"visibility":"public"` and `"sdk":"gradio"`. The workflow runs the same check.
 3. No Space secret is needed: the Qwen3.6-27B checkpoints are public. For a gated or private model, add a **read-only**
    token as the Space secret `HF_TOKEN`; never use the deployment token for this.
 4. Optional Space variables: see Configuration.
@@ -219,11 +221,11 @@ another branch runs the tests and deploys nothing.
 
 1. The CI smoke tests (`ci.yml`, called as a reusable workflow).
 2. An authenticated API query of `HF_SPACE_ID`. It stops, uploading nothing, unless the variable and the secret are
-   set, the Space exists, its `visibility` is `protected` and its `sdk` is `gradio`. The `private` flag alone cannot
-   tell Protected from Private, so the check reads `visibility`.
+   set, the Space exists, its `visibility` is `public` and its `sdk` is `gradio`. Any other visibility stops it: to
+   make the Space private or protected later, change the check in `sync-to-hub.yml` too.
 3. `huggingface/hub-sync` v0.3.0 (pinned to commit `fdffea8`, `hf` CLI 2.6.0) uploads the files of `space/` on the
-   `include` allowlist. It is called with `private: true`, so a Space it ever had to create would be private, never
-   public. Step 2 already requires the Space to exist.
+   `include` allowlist. It is called with `private: true`, which only applies if it had to create the Space (step 2
+   requires that it exists); an existing Space keeps its visibility.
 
 **The sync mirrors.** Every file on the Space outside the allowlist is deleted, including files edited or uploaded
 on the Hub by hand. `HF_SPACE_ID` must name this demo's dedicated Space, and nothing but this workflow may write
@@ -241,12 +243,11 @@ there. CI files, docs, tests, scripts and anything not on the allowlist never re
    - `https://<owner>-<space>.hf.space` loads the demo, and a prewritten prompt generates. Logged out, the visitor's
      ZeroGPU quota is the smallest, see below. The first replies after a (re)start can end with "time limit"
      while the FP8 kernel tunes (Resource requirements).
-   - `https://huggingface.co/spaces/<owner>/<space>/tree/main` and `.../blob/main/app.py` must not show the code
-     (Protected: 404 or a login page).
+   - `https://huggingface.co/spaces/<owner>/<space>/tree/main` lists exactly the allowlisted files (public, as
+     intended) and nothing else.
 
 ### Availability and quotas
 
-- Protected visibility requires a PRO account or a Team or Enterprise plan.
 - ZeroGPU time counts against each visitor's daily quota: 2 minutes unauthenticated, 5 for free accounts, 40 for
   PRO and Team, 60 for Enterprise. A request reserves `GPU_SECONDS_BASE + GPU_SECONDS_PER_TOKEN × max new tokens`
   seconds. On the RTX Pro 6000, spaces 0.53 scales `large` reservations by 1.5 and counts `xlarge` double. With the

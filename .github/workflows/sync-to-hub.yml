@@ -1,7 +1,7 @@
 # Deploys the allowlisted files of space/ to the Hugging Face Space named by the repository variable HF_SPACE_ID
 # (owner/space-name), with the secret HF_TOKEN (a token with write access to that Space only), from main only.
 #
-# Order: the CI smoke tests, then a check that the Space exists, is Protected and uses the Gradio SDK (nothing is
+# Order: the CI smoke tests, then a check that the Space exists, is Public and uses the Gradio SDK (nothing is
 # uploaded otherwise), then the upload. The upload MIRRORS: files on the Space outside the allowlist below are DELETED
 # (delete_removed), so HF_SPACE_ID must name the dedicated demo Space and nothing else may write to it.
 # Keep the allowlist equal to the files of space/ (tests/test_smoke.py checks this).
@@ -30,27 +30,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Check the target Space (exists, Protected, Gradio)
+      - name: Check the target Space (exists, Public, Gradio)
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_SPACE_ID: ${{ vars.HF_SPACE_ID }}
         run: |
           set -euo pipefail
           if [[ -z "${HF_TOKEN}" ]]; then
-            echo "::error::The repository secret HF_TOKEN is not set: nothing uploaded."; exit 1
+            echo "::error::The secret HF_TOKEN (environment huggingface) is not set: nothing uploaded."; exit 1
           fi
           if [[ ! "${HF_SPACE_ID}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
             echo "::error::The repository variable HF_SPACE_ID must be owner/space-name (is '${HF_SPACE_ID}'): nothing uploaded."; exit 1
           fi
-          # `visibility` (public | private | protected) is the field that tells Protected apart; `private` alone does not.
+          # `visibility`: public | private | protected (the `private` flag alone cannot tell protected apart). The owner
+          # chose Public; any other visibility stops the deployment, so a change of visibility needs a change here too.
           info=$(curl -sS --fail --max-time 30 -g -H "Authorization: Bearer ${HF_TOKEN}" \
                    "https://huggingface.co/api/spaces/${HF_SPACE_ID}?expand[]=visibility&expand[]=sdk") || {
             echo "::error::Cannot read the Space ${HF_SPACE_ID} (it does not exist or the token cannot see it): nothing uploaded."; exit 1; }
           visibility=$(jq -r '.visibility // "missing"' <<< "${info}")
           sdk=$(jq -r '.sdk // "missing"' <<< "${info}")
           echo "Space ${HF_SPACE_ID}: visibility ${visibility}, sdk ${sdk}"
-          if [[ "${visibility}" != "protected" || "${sdk}" != "gradio" ]]; then
-            echo "::error::The Space must be Protected and use the Gradio SDK (is: ${visibility}, ${sdk}): nothing uploaded."; exit 1
+          if [[ "${visibility}" != "public" || "${sdk}" != "gradio" ]]; then
+            echo "::error::The Space must be Public and use the Gradio SDK (is: ${visibility}, ${sdk}): nothing uploaded."; exit 1
           fi
 
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -65,7 +66,8 @@ jobs:
           hf_token: ${{ secrets.HF_TOKEN }}
           repo_type: space
           space_sdk: gradio
-          private: true # used only if the Space had to be created; the check above requires that it already exists
+          private: true # only if the Space had to be created (the check above requires that it exists); for an existing
+                        # Space, `hf repos create --exist-ok` leaves its visibility as it is
           subdirectory: space
           include: |
             README.md
