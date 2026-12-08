@@ -184,12 +184,15 @@ owner's decision.
 ### 2. The Space (create it before the first deployment)
 
 1. https://huggingface.co/new-space: owner (a user or an organization) and name, SDK **Gradio**, hardware
-   **ZeroGPU**, visibility **Public**.
-   ZeroGPU hosting has its own plan limits. Public is the owner's decision (the original spec asked for Protected):
-   the files the workflow uploads, those of `space/`, are readable by anyone on the Space's Files tab; the rest of
-   this repository stays private.
+   **ZeroGPU**, any visibility. ZeroGPU hosting has its own plan limits. The visibility is the owner's decision (the
+   original spec required Protected; the workflow no longer checks it):
+   - **Public:** anyone can use the app and read the uploaded files (those of `space/`) on the Files tab.
+   - **Protected:** anyone can use the app; the files stay hidden.
+   - **Private:** only accounts with access to the Space (its owner, the organization's members) can open it.
+
+   The rest of this repository stays private in every case.
 2. Check it: `curl -s -H "Authorization: Bearer $HF_TOKEN" "https://huggingface.co/api/spaces/<owner>/<space>?expand[]=visibility&expand[]=sdk"`
-   must give `"visibility":"public"` and `"sdk":"gradio"`. The workflow runs the same check.
+   must give `"sdk":"gradio"` (and the visibility you chose). The workflow runs the same query.
 3. No Space secret is needed: the Qwen3.6-27B checkpoints are public. For a gated or private model, add a **read-only**
    token as the Space secret `HF_TOKEN`; never use the deployment token for this.
 4. Optional Space variables: see Configuration.
@@ -218,8 +221,7 @@ another branch runs the tests and deploys nothing.
 
 1. The CI smoke tests (`ci.yml`, called as a reusable workflow).
 2. An authenticated API query of `HF_SPACE_ID`. It stops, uploading nothing, unless the variable and the secret are
-   set, the Space exists, its `visibility` is `public` and its `sdk` is `gradio`. Any other visibility stops it: to
-   make the Space private or protected later, change the check in `sync-to-hub.yml` too.
+   set, the Space exists and its `sdk` is `gradio`. It logs the Space's visibility but does not check it.
 3. `huggingface/hub-sync` v0.3.0 (pinned to commit `fdffea8`, `hf` CLI 2.6.0) uploads the files of `space/` on the
    `include` allowlist. It is called with `private: true`, which only applies if it had to create the Space (step 2
    requires that it exists); an existing Space keeps its visibility.
@@ -236,11 +238,13 @@ there. CI files, docs, tests, scripts and anything not on the allowlist never re
 2. On the Space page: the **build logs** (requirements, `preload_from_hub`) and the **container logs** (the lines
    `loaded Qwen/Qwen3.6-27B (revision 1cda14d): 64 blocks, 0.0B parameters in FP8, …` and
    `mode real, ZeroGPU True (size xlarge); … MEMORY=…, HF_SPACE_DISK_GB=…`).
-3. In a logged-out (private) browser window:
-   - `https://<owner>-<space>.hf.space` loads the demo, and a prewritten prompt generates. Logged out, the visitor's
-     ZeroGPU quota is the smallest, see below.
-   - `https://huggingface.co/spaces/<owner>/<space>/tree/main` lists exactly the allowlisted files (public, as
-     intended) and nothing else.
+3. Open the demo and generate with a prewritten prompt:
+   - Public or Protected: in a logged-out (private) browser window, `https://<owner>-<space>.hf.space` loads the demo
+     (logged out, the visitor's ZeroGPU quota is the smallest, see below).
+     `https://huggingface.co/spaces/<owner>/<space>/tree/main` lists exactly the allowlisted files if Public, and
+     shows nothing (404 or a login page) if Protected.
+   - Private: logged in with an account that has access, `https://huggingface.co/spaces/<owner>/<space>` runs the
+     demo; logged out, the page gives a 404.
 
 ### Availability and quotas
 
