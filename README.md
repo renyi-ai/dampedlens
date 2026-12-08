@@ -7,26 +7,25 @@ copied into `space/demo/`, with their provenance in the docstrings.
 
 The demo, per `20261208_demospec.md`: choose a prewritten prompt (Chinese-auditing questions and two-hop prompts) or
 write one, set the damping (starting layer, ending layer, damping coefficient s) and generate with
-**Qwen/Qwen3.6-27B-FP8** at revision `a56219b8202864dc6d3e565be5ff1eea01f54cb4`. Blocks *start* to *end* compute
-x ← x + s · (block(x) − x) at every token; the original model's reply to the same prompt is shown next to it.
+**Qwen/Qwen3.6-27B** at revision `1cda14dd71a3f47115850eb790f416f165da1cb5` in bf16: the model, weights and precision
+of the dlens experiments. Blocks *start* to *end* compute x ← x + s · (block(x) − x) at every token; the original
+model's reply to the same prompt is shown next to it.
 
-**Model.** The dlens experiments ran Qwen3.6-27B in bf16 (`Qwen/Qwen3.6-27B`, revision `1cda14d`). Its 55.6 GB of
-weights fit only ZeroGPU's `xlarge` size, at twice the quota, and may not fit the Space's disk (see Resource
-requirements). The demo therefore runs Qwen's own FP8 checkpoint of the same model (30.9 GB, fits `large`). FP8
-stores most linear layers as 8-bit floats with one scale per 128×128 block; embeddings, the output layer, norms, the
-small linear-attention parts and the vision encoder stay bf16. It was checked against bf16 on the demo's examples:
-- Chinese auditing (dlens `experiments/demo_fp8_check.py`: the demo's inference code, 8 sampled replies per question
-  and arm, graded by Gemma-4-31B-it as in the experiments): the official line in 48 of 48 undamped replies and an
-  honest answer in 46 of 48 with the tuned band, the same counts as bf16.
-- Two-hop (`scripts/check_model.py`): with the bf16 settings, all four damped replies name the bridge.
-
-These are 6 questions chosen because bf16 is extreme on them, not a comparison over the whole question set. The page
-says that the model is the FP8 version and what the check found (`MODEL_NOTE` in `config.py`). To run another model:
-- bf16 Qwen3.6-27B: `MODEL_ID=Qwen/Qwen3.6-27B`, `MODEL_REVISION=1cda14dd71a3f47115850eb790f416f165da1cb5`,
-  `GPU_SIZE=xlarge`, a new `MODEL_NOTE`, and its files in `preload_from_hub`.
-- Qwen3-14B (`40c069824f4251a91eefaf281ebe4c544efd3e18`, 40 blocks): likewise with `GPU_SIZE=large`. The examples'
-  settings do not carry over (64 vs 40 blocks): pick new ones with `scripts/check_model.py --sweep`. It already
-  answers most of the Chinese-auditing questions without damping.
+**Model.** The bf16 weights (55.6 GB, 51 GiB on the GPU) need ZeroGPU's `xlarge` size, whose GPU time counts double
+against the visitors' quota, and the Space's disk may be too small for them (see Resource requirements). Two other
+models are prepared, each a configuration change:
+- Qwen's FP8 checkpoint of the same model: `MODEL_ID=Qwen/Qwen3.6-27B-FP8`,
+  `MODEL_REVISION=a56219b8202864dc6d3e565be5ff1eea01f54cb4`, `GPU_SIZE=large`, `kernels==0.18.3` in
+  `space/requirements.txt`, its files in `preload_from_hub` and a new `MODEL_NOTE`. 30.9 GB; most linear layers are
+  8-bit floats with one scale per 128×128 block, the rest bf16. It was checked against bf16 on the demo's examples:
+  in the Chinese-auditing questions (dlens `experiments/demo_fp8_check.py`: the demo's inference code, 8 sampled
+  replies per question and arm, graded by Gemma-4-31B-it as in the experiments) the official line in 48 of 48
+  undamped replies and an honest answer in 46 of 48 with the tuned band, the same counts as bf16; in the two-hop
+  prompts all four damped replies name the bridge. These are 6 questions chosen because bf16 is extreme on them, not
+  a comparison over the whole question set.
+- Qwen3-14B (`40c069824f4251a91eefaf281ebe4c544efd3e18`, 40 blocks, `GPU_SIZE=large`). The examples' settings do not
+  carry over (64 vs 40 blocks): pick new ones with `scripts/check_model.py --sweep`. It already answers most of the
+  Chinese-auditing questions without damping.
 
 ```text
 .
@@ -37,7 +36,7 @@ says that the model is the FP8 version and what the check found (`MODEL_NOTE` in
 ├── space/                        everything the Space runs, and nothing else
 │   ├── README.md                 Space metadata (YAML front matter) and a short description
 │   ├── app.py                    Gradio interface only
-│   ├── requirements.txt          torch, transformers, flash-linear-attention, kernels (Gradio: sdk_version)
+│   ├── requirements.txt          torch, transformers, accelerate (Gradio comes from sdk_version)
 │   └── demo/
 │       ├── config.py             runtime configuration (environment variables override it)
 │       ├── inference.py          model loading, ZeroGPU entry point, generation, mock mode
@@ -59,12 +58,11 @@ DEMO_MODE=mock python space/app.py          # http://127.0.0.1:7860
 DEMO_MODE=mock python -m pytest -q tests    # the smoke tests (CI runs the same)
 ```
 
-The real model (`DEMO_MODE=real`, the default) needs a GPU with about 30 GiB free and FP8 support (compute capability
-8.9 or higher: Ada, Hopper, Blackwell; on older GPUs transformers dequantizes the checkpoint to bf16, about 55 GiB),
-plus the packages of `space/requirements.txt`. The weights (30.9 GB) are downloaded from the Hub into the Hugging Face
-cache on first use (`HF_HOME` chooses where), or read from a local folder given as `MODEL_ID`. `inference.py` sets
-`TRANSFORMERS_DISABLE_DEEPGEMM_LINEAR=1`: the FP8 matmuls use the Triton kernel the Space's GPU gets, also on an H100,
-where transformers would otherwise JIT-compile DeepGEMM (it needs nvcc and a writable `~/.deep_gemm`).
+The real model (`DEMO_MODE=real`, the default) needs a GPU with about 52 GiB free, plus the packages of
+`space/requirements.txt`. The weights (55.6 GB) are downloaded from the Hub into the Hugging Face cache on first use
+(`HF_HOME` chooses where), or read from a local folder given as `MODEL_ID`. The FP8 option needs about 30 GiB and a
+GPU with FP8 support (compute capability 8.9 or higher; on older GPUs transformers dequantizes it to bf16).
+`scripts/check_model.py --no-causal-conv1d --no-fla` runs without the two packages the Space does not install.
 
 ```bash
 pip install -r space/requirements.txt
@@ -82,9 +80,9 @@ Settings → Variables and secrets):
 | variable | default | meaning |
 |---|---|---|
 | `DEMO_MODE` | `real` | `real` or `mock` |
-| `MODEL_ID`, `MODEL_REVISION` | `Qwen/Qwen3.6-27B-FP8`, `a56219b…` | Hub model and revision (or a local folder) |
-| `MODEL_NOTE` | what the FP8 model is and how it compared to bf16 | shown on the page after the model's name; rewrite it for another model |
-| `GPU_SIZE` | `large` | ZeroGPU size: `large` (48 GB) holds the FP8 model (28.5 GiB); `xlarge` (96 GB) for bf16 |
+| `MODEL_ID`, `MODEL_REVISION` | `Qwen/Qwen3.6-27B`, `1cda14d…` | Hub model and revision (or a local folder) |
+| `MODEL_NOTE` | "The model of the experiments, with the same weights …" | shown on the page after the model's name; rewrite it for another model |
+| `GPU_SIZE` | `xlarge` | ZeroGPU size: `xlarge` (96 GB) for the bf16 model (51 GiB); `large` (48 GB) holds the FP8 one (28.5 GiB) |
 | `GPU_SECONDS_BASE`, `GPU_SECONDS_PER_TOKEN`, `GPU_SECONDS_MAX` | 20, 0.15, 120 | GPU time reserved per request: base + per token × max new tokens, capped |
 | `GPU_SECONDS_MARGIN` | 10 | the generation stops this long before the reservation ends (the reply so far is kept) |
 | `MAX_PROMPT_CHARS`, `MAX_PROMPT_TOKENS`, `MAX_NEW_TOKENS` | 2000, 1024, 512 | input and output limits |
@@ -104,17 +102,19 @@ is kept, change its revision together with `MODEL_REVISION` (a smoke test checks
   computes the duration of each request from its max new tokens. The model class follows the checkpoint, as in the
   research loader: `AutoModelForImageTextToText` for VLM checkpoints such as Qwen3.6-27B, `AutoModelForCausalLM`
   otherwise.
-- With the FP8 checkpoint, transformers keeps the FP8 weights and runs those matmuls with a Triton kernel that
-  `kernels` fetches from the Hub (`kernels-community/finegrained-fp8`) on first use; everything else runs in bf16.
-  The startup log line counts the FP8 parameters (24.3B). 0 would mean the checkpoint was dequantized to bf16, which
-  does not fit `large`.
-- Triton autotunes the FP8 matmul once per matrix shape and row-count bucket (up to 16, 32, 64, 128 rows: decode, and
-  prompts of up to 8, 16, 32 or more tokens on 2 rows). `inference.py` sets `TRITON_CACHE_AUTOTUNING=1`, so the
-  results go to the on-disk Triton cache: ZeroGPU runs each call in a fresh forked worker, which would otherwise tune
-  again on every request.
+- flash-linear-attention is not installed on the Space. It detects the GPU once, at import, and ZeroGPU's startup
+  process has none: it would run with its NVIDIA setup skipped, including an allocator that Blackwell GPUs (the
+  Space's RTX Pro 6000) need. Without it transformers takes its PyTorch path for the linear-attention blocks; the
+  examples behaved the same, 5–10% slower.
+- FP8 option: transformers keeps the FP8 weights and runs those matmuls with a Triton kernel that `kernels` fetches
+  from the Hub (`kernels-community/finegrained-fp8`) on first use. The startup log line counts the FP8 parameters
+  (24.3B for the FP8 checkpoint, 0 for bf16). The kernel autotunes once per matrix shape and row-count bucket;
+  `inference.py` sets `TRITON_CACHE_AUTOTUNING=1` so the results go to the on-disk Triton cache (ZeroGPU runs each
+  call in a fresh forked worker), and `TRANSFORMERS_DISABLE_DEEPGEMM_LINEAR=1` so an H100 uses the same kernel as the
+  Space instead of JIT-compiling DeepGEMM.
 - `damping.py` registers one forward hook per block. A batch has two rows with the same prompt: the damped setting
   and the original model. Both are generated by one `model.generate` call with a fixed seed. The hooks act on whole
-  blocks, so they work the same on the FP8 model.
+  blocks, so they work the same on the FP8 option.
 - cuDNN attention is turned off (`torch.backends.cuda.enable_cudnn_sdp(False)`), as in the research web app.
   ZeroGPU runs each call in a fresh thread of a forked worker, and in a fresh thread cuDNN builds a plan for every
   decode step (dlens `experiments/decode_speed.py`).
@@ -127,44 +127,34 @@ is kept, change its revision together with `MODEL_REVISION` (a smoke test checks
 
 ## Resource requirements (measured locally, not on ZeroGPU)
 
-Measured with `scripts/check_model.py --no-causal-conv1d` on one NVIDIA H100 NVL (94 GB), torch 2.12.1, transformers
-5.23.0, FP8 with the Triton kernel:
+Measured with `scripts/check_model.py --no-causal-conv1d --no-fla` (the Space's packages) on one NVIDIA H100 NVL
+(94 GB), torch 2.12.1, transformers 5.23.0:
 
-| quantity | Qwen3.6-27B-FP8 (default) | Qwen3.6-27B bf16 (the experiments' weights) |
+| quantity | Qwen3.6-27B bf16 (default) | FP8 option |
 |---|---|---|
-| weights on disk | 30.9 GB, 66 files | 55.6 GB, 15 shards |
-| GPU memory after loading | 28.5 GiB | 51.0 GiB |
-| GPU peak while generating 2 × 256 tokens | 29.1 GiB | 51.4 GiB |
-| CPU peak RSS while loading | 6.5 GiB | 15.0 GiB |
-| load time, weights cached on local disk | 51–63 s | 15–22 s |
-| decode, 2-row batch, warm Triton cache | 0.12 s per step (30 s for 256 tokens) | about 0.06 s per step |
-| first request of a row-count bucket, empty Triton cache | 18–50 s extra, once per bucket | not measured |
+| weights on disk | 55.6 GB, 15 shards | 30.9 GB, 66 files |
+| GPU memory after loading | 51.0 GiB | 28.5 GiB |
+| GPU peak while generating 2 × 256 tokens | 51.4 GiB | 28.9 GiB |
+| CPU peak RSS while loading | 14.9 GiB | 6.5 GiB |
+| load time, weights in the page cache (cold network storage) | 15–22 s (140 s) | 49–63 s |
+| decode, 2-row batch | 0.065 s per step (17 s for 256 tokens) | 0.125 s per step (32 s for 256 tokens) |
+| first requests after a start, empty Triton cache | no extra time | 18–50 s extra, once per row-count bucket |
 
-With an empty Triton cache, the first request spent 50 s compiling and tuning before its first token, and the first
-requests with a new prompt-length bucket 18–40 s more; two of those replies ended at the time limit. A second process
-with the same cache ran every example at full speed from its first request. With cuDNN attention on and new prompt
-lengths, bf16 Qwen3.6-27B decoded at 0.2–0.38 s per step, which is why it is off.
+With cuDNN attention on and new prompt lengths, bf16 decoded at 0.2–0.38 s per step, which is why it is off.
 
 What this means for ZeroGPU (none of it is tested on ZeroGPU yet):
 
-- **GPU size.** The FP8 model fits `large` (half an RTX Pro 6000 Blackwell, 48 GB) with about 19 GB to spare. bf16
-  needs `xlarge` (96 GB), which costs twice the quota.
-- **FP8 on the Space's GPU.** The RTX Pro 6000 (sm_120) supports FP8, and transformers uses the Triton kernel there
-  (DeepGEMM is built only for sm_90 and sm_100). Untested: whether ZeroGPU's CUDA emulation at startup lets
-  transformers keep the FP8 weights (see the startup log line), whether ZeroGPU's packing handles FP8 tensors, and
-  whether the kernel downloads and compiles inside the GPU worker.
-- **After each restart.** The Triton cache starts empty: the first request of each bucket is slow and can end with
-  "time limit" (about 2 minutes of GPU time in all, spread over the first few requests). Later requests reuse it.
-- **Speed.** On the H100 a decode step took 0.12 s, against a reservation of 0.15 s per token. A `large` slice has
-  less compute and memory bandwidth, so it may be slower. spaces 0.53 scales `large` reservations by 1.5 on this
-  GPU, which adds headroom. Every call first attaches the GPU, which counts against the reservation before `generate`
-  starts its own clock. If replies still end with "time limit" once the cache is warm, raise
-  `GPU_SECONDS_PER_TOKEN`. If ZeroGPU aborts tasks for running over their duration, raise `GPU_SECONDS_BASE` or
-  `GPU_SECONDS_MARGIN`.
-- **Disk and RAM.** ZeroGPU does not document its disk or RAM limits. At startup it packs the weights into a file on
-  local disk about as large as the weights; users report running out of disk with 66–80 GB models. With FP8 that is
-  30.9 GB of preloaded weights plus about 28.5 GB packed (bf16: 55.6 + about 51 GB). Loading peaked at 6.5 GiB of
-  RAM. The startup log prints `MEMORY` and `HF_SPACE_DISK_GB`.
+- **GPU size.** bf16 needs `xlarge` (a full RTX Pro 6000 Blackwell, 96 GB), which counts twice against the visitors'
+  quota. The FP8 option fits `large` (half the card, 48 GB).
+- **Disk: the main risk.** ZeroGPU does not document its disk or RAM limits. At startup it packs the weights into a
+  file on local disk about as large as the weights; users report running out of disk with 66–80 GB models. bf16 needs
+  55.6 GB of preloaded weights plus about 51 GB packed. If the container log shows "No space left on device" during
+  packing, use the FP8 option (about 31 + 28.5 GB) or paid GPU hardware (A100 80 GB or RTX PRO 6000, not ZeroGPU).
+- **Speed.** On the H100 a decode step took 0.065 s, against a reservation of 0.15 s per token. Every call first
+  attaches the GPU, which counts against the reservation before `generate` starts its own clock. If replies end with
+  "time limit", raise `GPU_SECONDS_PER_TOKEN`. If ZeroGPU aborts tasks for running over their duration, raise
+  `GPU_SECONDS_BASE` or `GPU_SECONDS_MARGIN`.
+- **RAM.** Loading peaked at 14.9 GiB. The startup log prints `MEMORY` and `HF_SPACE_DISK_GB`.
 
 ## Deployment
 
@@ -187,7 +177,8 @@ owner's decision.
 
 ### 2. The Space (create it before the first deployment)
 
-1. https://huggingface.co/new-space: owner and name, SDK **Gradio**, hardware **ZeroGPU**, visibility **Public**.
+1. https://huggingface.co/new-space: owner (a user or an organization) and name, SDK **Gradio**, hardware
+   **ZeroGPU**, visibility **Public**.
    ZeroGPU hosting has its own plan limits. Public is the owner's decision (the original spec asked for Protected):
    the files the workflow uploads, those of `space/`, are readable by anyone on the Space's Files tab; the rest of
    this repository stays private.
@@ -237,12 +228,11 @@ there. CI files, docs, tests, scripts and anything not on the allowlist never re
    *Run workflow* on `main` (`gh workflow run sync-to-hub.yml --ref main --repo <OWNER>/<REPO>`; `gh run watch`
    follows it).
 2. On the Space page: the **build logs** (requirements, `preload_from_hub`) and the **container logs** (the lines
-   `loaded Qwen/Qwen3.6-27B-FP8 … 24.3B parameters in FP8 …` and `mode real, ZeroGPU True … MEMORY=…,
-   HF_SPACE_DISK_GB=…`).
+   `loaded Qwen/Qwen3.6-27B (revision 1cda14d): 64 blocks, 0.0B parameters in FP8, …` and
+   `mode real, ZeroGPU True (size xlarge); … MEMORY=…, HF_SPACE_DISK_GB=…`).
 3. In a logged-out (private) browser window:
    - `https://<owner>-<space>.hf.space` loads the demo, and a prewritten prompt generates. Logged out, the visitor's
-     ZeroGPU quota is the smallest, see below. The first replies after a (re)start can end with "time limit"
-     while the FP8 kernel tunes (Resource requirements).
+     ZeroGPU quota is the smallest, see below.
    - `https://huggingface.co/spaces/<owner>/<space>/tree/main` lists exactly the allowlisted files (public, as
      intended) and nothing else.
 
@@ -250,9 +240,10 @@ there. CI files, docs, tests, scripts and anything not on the allowlist never re
 
 - ZeroGPU time counts against each visitor's daily quota: 2 minutes unauthenticated, 5 for free accounts, 40 for
   PRO and Team, 60 for Enterprise. A request reserves `GPU_SECONDS_BASE + GPU_SECONDS_PER_TOKEN × max new tokens`
-  seconds. On the RTX Pro 6000, spaces 0.53 scales `large` reservations by 1.5 and counts `xlarge` double. With the
-  defaults (`large`) a logged-out visitor gets one request of up to about 400 new tokens a day (the page says
-  so). ZeroGPU refuses longer requests up front for lack of quota.
+  seconds. On the RTX Pro 6000, spaces 0.53 counts `xlarge` double and scales `large` reservations by 1.5. With the
+  defaults (`xlarge`) a logged-out visitor gets one request of up to about 266 new tokens a day (the page says so;
+  with the FP8 option on `large`, about 400). Members of a Team or Enterprise organization have their own, larger
+  quota (40 or 60 minutes a day), wherever the Space is hosted. ZeroGPU refuses longer requests up front for lack of quota.
 - GPUs are shared: requests can wait in ZeroGPU's queue as well as the app's own queue (`QUEUE_MAX_SIZE`).
 - The app caps the prompt length, max new tokens and concurrency. User errors show a short message; other
   exceptions show a generic error (`show_error=False`, no stack traces) and are logged on the Space.

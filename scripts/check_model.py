@@ -1,7 +1,7 @@
 """Check the real model outside the app (not deployed): load time, memory, speed, and every prewritten example (damped
 and original reply). Needs torch, transformers and the model, no Gradio; one GPU.
 
-    CUDA_VISIBLE_DEVICES=1 python scripts/check_model.py [--sweep] [--no-causal-conv1d]
+    CUDA_VISIBLE_DEVICES=1 python scripts/check_model.py [--sweep] [--no-causal-conv1d] [--no-fla]
 
 (MODEL_ID / MODEL_REVISION as for the app; MODEL_ID may be a local folder.)
 --sweep: instead of the examples, the grids their settings were picked from. Two-hop prompts: blocks c..last at
@@ -10,6 +10,8 @@ s = 0.2 and 0.4, greedy, '*' where the reply names the bridge. Chinese-auditing 
 replies); per band, the number of questions without a marker.
 --no-causal-conv1d: hide the causal-conv1d package, as on the Space (space/requirements.txt does not install it), so
 transformers takes its PyTorch path for the short convolutions of the linear-attention blocks.
+--no-fla: hide flash-linear-attention, so transformers takes its PyTorch path for the gated delta rule of the
+linear-attention blocks.
 """
 
 import argparse
@@ -21,9 +23,12 @@ from pathlib import Path
 ap = argparse.ArgumentParser()
 ap.add_argument("--sweep", action="store_true")
 ap.add_argument("--no-causal-conv1d", action="store_true")
+ap.add_argument("--no-fla", action="store_true")
 args = ap.parse_args()
 if args.no_causal_conv1d:
     sys.modules["causal_conv1d"] = None
+if args.no_fla:
+    sys.modules["fla"] = None
 os.environ["DEMO_MODE"] = "real"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "space"))
 
