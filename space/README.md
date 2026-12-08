@@ -22,4 +22,4 @@ Research demo: generate with Qwen3.6-27B while blocks are damped, x ← x + s ·
 starting to an ending layer with one s (damped lens), or every block with its own tuned s_i (fine damped lens), next to
 the undamped model's reply. Prewritten prompts: Chinese-auditing questions and two-hop factual prompts.
 
-Deployed from a private GitHub repository by its `sync-to-hub` workflow; do not edit files here.
+Deployed from a private GitHub repository by its `sync-to-hub` workflow (profile `qwen3.6-27b`); do not edit files here.

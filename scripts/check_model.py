@@ -3,7 +3,7 @@ and original reply; the Chinese-auditing ones also with the fine damped lens). N
 
     CUDA_VISIBLE_DEVICES=1 python scripts/check_model.py [--sweep] [--no-causal-conv1d] [--no-fla]
 
-(MODEL_ID / MODEL_REVISION as for the app; MODEL_ID may be a local folder.)
+(DEMO_PROFILE, MODEL_ID / MODEL_REVISION as for the app; MODEL_ID may be a local folder.)
 --sweep: instead of the examples, the grids their settings were picked from. Two-hop prompts: blocks c..last at
 s = 0.2 and 0.4, greedy, '*' where the reply names the bridge. Chinese-auditing questions: bands of blocks at s = 0.1,
 0.2, 0.3, sampled (seed 0), 'C' where the reply has a refusal / official-line marker (a crude screen; read the
@@ -74,7 +74,8 @@ if args.sweep:
         print(f"   {'original' if r is None else f'{r[0]:2d}-{r[1]} s={r[2]}':16s} {n}")
 else:
     for name, e in examples.EXAMPLES.items():
-        for scales in [None] + [examples.FINE_SCALES] * (e["format"] == "chat"):  # Chinese auditing: also the fine lens
+        fine = e["format"] == "chat" and examples.FINE_SCALES is not None  # Chinese auditing: also the fine lens, if any
+        for scales in [None] + [examples.FINE_SCALES] * fine:
             torch.cuda.reset_peak_memory_stats()
             r = I.run(e["prompt"], e["format"], e["start"], e["end"], e["scale"], e["max_new_tokens"], e["decoding"] == "greedy",
                       0, scales)

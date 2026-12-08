@@ -1,11 +1,13 @@
-# Deploys the allowlisted files of space/ to the Hugging Face Space named by the repository variable HF_SPACE_ID
-# (owner/space-name), with the secret HF_TOKEN (a token with write access to that Space only), from main only.
+# Deploys the allowlisted files of space/ to the Hugging Face Spaces of the demo, one per model profile
+# (space/demo/config.py PROFILES), with the secret HF_TOKEN (a token with write access to those Spaces only), from main
+# only. Each Space's ID is a repository variable: HF_SPACE_ID (qwen3.6-27b) and HF_SPACE_ID_QWEN3_14B (qwen3-14b).
 #
-# Order: the CI smoke tests, then a check that the Space exists and uses the Gradio SDK (nothing is
-# uploaded otherwise), then the upload. The upload MIRRORS: files on the Space outside the allowlist below are DELETED
-# (delete_removed), so HF_SPACE_ID must name the dedicated demo Space and nothing else may write to it.
+# Per Space: a check that the Space exists and uses the Gradio SDK (nothing is uploaded otherwise), then the Space's
+# profile is written into space/demo/profile.py and its metadata into space/README.md (from deploy/<profile>/README.md
+# if there is one), then the upload. The upload MIRRORS: files on the Space outside the allowlist below are DELETED
+# (delete_removed), so each variable must name a dedicated demo Space and nothing else may write to it.
 # Keep the allowlist equal to the files of space/ (tests/test_smoke.py checks this).
-name: Sync to Hugging Face Space
+name: Sync to Hugging Face Spaces
 
 on:
   push:
@@ -29,18 +31,27 @@ jobs:
     environment: huggingface # keep HF_TOKEN as a secret of this environment, deployment branches: main only (README)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false # a failing Space does not stop the other
+      matrix:
+        include: # one entry per profile of space/demo/config.py PROFILES (tests/test_smoke.py checks this)
+          - profile: qwen3.6-27b
+            space_var: HF_SPACE_ID
+          - profile: qwen3-14b
+            space_var: HF_SPACE_ID_QWEN3_14B
     steps:
       - name: Check the target Space (exists, Gradio)
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_SPACE_ID: ${{ vars.HF_SPACE_ID }}
+          HF_SPACE_ID: ${{ vars[matrix.space_var] }}
+          SPACE_VAR: ${{ matrix.space_var }}
         run: |
           set -euo pipefail
           if [[ -z "${HF_TOKEN}" ]]; then
             echo "::error::The secret HF_TOKEN (environment huggingface) is not set: nothing uploaded."; exit 1
           fi
           if [[ ! "${HF_SPACE_ID}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
-            echo "::error::The repository variable HF_SPACE_ID must be owner/space-name (is '${HF_SPACE_ID}'): nothing uploaded."; exit 1
+            echo "::error::The repository variable ${SPACE_VAR} must be owner/space-name (is '${HF_SPACE_ID}'): nothing uploaded."; exit 1
           fi
           # The visibility (public | private | protected) is the owner's choice: logged for the record, not checked.
           info=$(curl -sS --fail --max-time 30 -g -H "Authorization: Bearer ${HF_TOKEN}" \
@@ -48,7 +59,7 @@ jobs:
             echo "::error::Cannot read the Space ${HF_SPACE_ID} (it does not exist or the token cannot see it): nothing uploaded."; exit 1; }
           visibility=$(jq -r '.visibility // "missing"' <<< "${info}")
           sdk=$(jq -r '.sdk // "missing"' <<< "${info}")
-          echo "Space ${HF_SPACE_ID}: visibility ${visibility}, sdk ${sdk}"
+          echo "Space ${HF_SPACE_ID} (${SPACE_VAR}): visibility ${visibility}, sdk ${sdk}"
           if [[ "${sdk}" != "gradio" ]]; then
             echo "::error::The Space must use the Gradio SDK (is: ${sdk}): nothing uploaded."; exit 1
           fi
@@ -57,11 +68,20 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set the Space's profile and metadata
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          set -euo pipefail
+          printf 'PROFILE = "%s"  # set by sync-to-hub for this Space\n' "${PROFILE}" > space/demo/profile.py
+          if [[ -f "deploy/${PROFILE}/README.md" ]]; then cp "deploy/${PROFILE}/README.md" space/README.md; fi
+          cat space/demo/profile.py; sed -n '/^models:/,/^preload_from_hub:/p' space/README.md
+
       - name: Mirror the allowlisted files of space/ to the Space
         uses: huggingface/hub-sync@fdffea8e04104d0bd4e3181c5feb3025f0433ff5 # v0.3.0
         with:
           github_repo_id: ${{ github.repository }}
-          huggingface_repo_id: ${{ vars.HF_SPACE_ID }}
+          huggingface_repo_id: ${{ vars[matrix.space_var] }}
           hf_token: ${{ secrets.HF_TOKEN }}
           repo_type: space
           space_sdk: gradio
@@ -77,5 +97,6 @@ jobs:
             demo/damping.py
             demo/examples.py
             demo/inference.py
+            demo/profile.py
           delete_removed: true
           hf_version: 2.6.0

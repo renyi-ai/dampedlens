@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "space"))
 import gradio as gr  # noqa: E402
 
 import app  # noqa: E402
-from demo import config, examples, inference  # noqa: E402
+from demo import config, examples, inference, profile  # noqa: E402
 
 
 def test_mock_generation_is_labelled():
@@ -38,6 +38,11 @@ def test_examples_fit_the_controls():
         prompt, fmt, start, end, scale, max_new, decoding = app.load_example(name)
         assert inference.check(prompt, fmt) is None and fmt in formats and decoding in decodings
         assert 0 <= start <= end <= app.LAST and 0 <= scale <= 1 and 1 <= max_new <= config.MAX_NEW_TOKENS
+    for profile, P in config.PROFILES.items():  # every Space's settings, within its model's blocks
+        E, S = examples.examples_for(profile), examples.SETTINGS[profile]
+        assert list(E) == list(examples.EXAMPLES) and S["default"] in E  # the same prompts everywhere
+        assert all(0 <= e["start"] <= e["end"] <= P["n_layers"] - 1 and 0 <= e["scale"] <= 1 for e in E.values())
+        assert S["fine"] is None or len(S["fine"]) == P["n_layers"]
 
 
 def test_queue_is_bounded():
@@ -47,7 +52,8 @@ def test_queue_is_bounded():
 
 
 def test_deployment_config():
-    """The sync allowlist is exactly the files of space/; the Space metadata matches the app and its config."""
+    """The sync allowlist is exactly the files of space/; one Space per profile; each Space's metadata matches the app
+    and its profile."""
     wf = yaml.safe_load((ROOT / ".github/workflows/sync-to-hub.yml").read_text())
     sync = next(s for s in wf["jobs"]["deploy"]["steps"] if s.get("uses", "").startswith("huggingface/hub-sync@"))["with"]
     files = {p.relative_to(ROOT / "space").as_posix() for p in (ROOT / "space").rglob("*")
@@ -55,7 +61,12 @@ def test_deployment_config():
     assert sync["subdirectory"] == "space" and sync["private"] is True and sync["delete_removed"] is True
     assert set(sync["include"].split()) == files
     assert all(any(fnmatch.fnmatch(f, p) for p in sync["include"].split()) for f in files)
-    meta = yaml.safe_load((ROOT / "space/README.md").read_text().split("---")[1])
-    assert meta["sdk"] == "gradio" and meta["app_file"] == "app.py" and meta["sdk_version"] == gr.__version__
-    assert [p.split()[0] for p in meta["preload_from_hub"]] == [config.MODEL_ID]
-    assert [p.split()[-1] for p in meta["preload_from_hub"]] == [config.MODEL_REVISION]
+    targets = wf["jobs"]["deploy"]["strategy"]["matrix"]["include"]
+    assert sorted(t["profile"] for t in targets) == sorted(config.PROFILES) and len({t["space_var"] for t in targets}) == 2
+    assert not (ROOT / "deploy" / profile.PROFILE).exists()  # the default profile's metadata is space/README.md
+    for name, P in config.PROFILES.items():
+        readme = ROOT / "deploy" / name / "README.md" if name != profile.PROFILE else ROOT / "space/README.md"
+        meta = yaml.safe_load(readme.read_text().split("---")[1])
+        assert meta["sdk"] == "gradio" and meta["app_file"] == "app.py" and meta["sdk_version"] == gr.__version__
+        assert [p.split()[0] for p in meta["preload_from_hub"]] == [P["model_id"]] == meta["models"]
+        assert [p.split()[-1] for p in meta["preload_from_hub"]] == [P["revision"]]

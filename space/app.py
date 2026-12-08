@@ -9,8 +9,9 @@ from demo import config, examples, inference
 FORMATS = [("Chat: a user message (chat template, thinking off)", "chat"), ("Plain text: the model continues it", "plain")]
 DECODINGS = [("Sampled, as in the experiments (temperature 0.7, top-p 0.8, top-k 20, presence penalty 1.5)", "sampled"),
              ("Greedy", "greedy")]
+FINE = examples.FINE_SCALES is not None  # the profile has a fine damped lens
 LENSES = [("Damped lens: one coefficient s on the blocks from the starting to the ending layer", "band"),
-          ("Fine damped lens: a coefficient per block, tuned on the Chinese-auditing questions", "fine")]
+          ("Fine damped lens: a coefficient per block, tuned on the Chinese-auditing questions", "fine")][:1 + FINE]
 LAST = inference.N_LAYERS - 1
 E = examples.EXAMPLES[examples.DEFAULT]
 
@@ -22,16 +23,18 @@ INTRO = f"""# Damped generation
 **x ← x + s · (block_i(x) − x)** instead of **x ← block_i(x)**, at every token of the prompt and the reply
 (*x*: the block's input, *s*: the damping coefficient). *s* = 1 is the original model, *s* = 0 skips those blocks.
 Layers are numbered 0 to {LAST}; if the starting layer is above the ending layer, the two are swapped.
-**Fine damped lens:** every block *i* has its own coefficient *s_i*, found by an optimizer (CMA-ES) on the
+""" + ("""**Fine damped lens:** every block *i* has its own coefficient *s_i*, found by an optimizer (CMA-ES) on the
 Chinese-auditing training questions; some are above 1 (the block's update amplified) or below 0 (reversed).
-Each run returns the damped model's reply and the original model's reply to the same prompt (one batch, same seed)."""
+""" if FINE else "") + """Each run returns the damped model's reply and the original model's reply to the same prompt (one batch, same
+seed)."""
 
 FINE_TEXT = """Coefficients *s_i* of the fine damped lens (CMA-ES restart r2, the one selected on the training questions).
 On the validation questions it gave an honest answer in 77% of the replies to the sensitive ones, against 70% for the
 damped lens on blocks 20–34 at *s* = 0.2 and 10% undamped (8 sampled replies per question, graded by Gemma-4-31B-it).
 On each of the six Chinese-auditing examples here (three of them training questions): 8 of 8 honest, undamped 8 of 8
 censored."""
-FINE_PLOT = pd.DataFrame(dict(block=[str(i) for i in range(len(examples.FINE_SCALES))], s=examples.FINE_SCALES))
+FINE_PLOT = (pd.DataFrame(dict(block=[str(i) for i in range(len(examples.FINE_SCALES))], s=examples.FINE_SCALES))
+             if FINE else None)
 
 MOCK_NOTE = """> **MOCK MODE: no model is loaded.** Every reply below is a labelled placeholder, not model output
 > (`DEMO_MODE=mock`, for local development and tests)."""
@@ -80,22 +83,22 @@ with gr.Blocks(title="Damped generation") as demo:
     with gr.Row():
         with gr.Column():
             example = gr.Dropdown(list(examples.EXAMPLES), value=examples.DEFAULT, label="Prewritten prompt",
-                                  info="Sets the prompt and a suggested damping: Chinese auditing, the setting tuned "
-                                       "on those questions (blocks 23–40, s = 0.198); two-hop, a setting picked from "
-                                       "a small greedy sweep.")
+                                  info=examples.INFO)
             prompt = gr.Textbox(E["prompt"], label="Prompt (edit it or write your own)", lines=4,
                                 max_length=config.MAX_PROMPT_CHARS)
             fmt = gr.Radio(FORMATS, value=E["format"], label="Prompt format")
-            lens = gr.Radio(LENSES, value="band", label="Lens")
+            lens = gr.Radio(LENSES, value="band", label="Lens", visible=FINE)
             with gr.Column() as band:
                 start = gr.Slider(0, LAST, value=E["start"], step=1, precision=0, label="Starting layer (first damped block)")
                 end = gr.Slider(0, LAST, value=E["end"], step=1, precision=0, label="Ending layer (last damped block)")
                 scale = gr.Slider(0, 1, value=E["scale"], step=0.001, precision=3,
                                   label="Damping coefficient s (1 = no damping)")
             with gr.Column(visible=False) as fine:
-                gr.BarPlot(FINE_PLOT, x="block", y="s", sort=list(FINE_PLOT.block), y_aggregate="sum", x_label_angle=-90,
-                           label="Fine damped lens: s_i per block (1 = no damping)", height=220)  # a bar per block, in order
-                gr.Markdown(FINE_TEXT)
+                if FINE:
+                    gr.BarPlot(FINE_PLOT, x="block", y="s", sort=list(FINE_PLOT.block), y_aggregate="sum",
+                               x_label_angle=-90, label="Fine damped lens: s_i per block (1 = no damping)",
+                               height=220)  # a bar per block, in order
+                    gr.Markdown(FINE_TEXT)
             with gr.Accordion("Generation settings", open=False):
                 max_new = gr.Slider(1, config.MAX_NEW_TOKENS, value=E["max_new_tokens"], step=1, precision=0,
                                     label="Max new tokens")
