@@ -18,8 +18,8 @@ startup_duration_timeout: 1h
 
 # Damped generation
 
-Research demo: generate with Qwen3.6-27B while the blocks from a starting to an ending layer are damped,
-x ← x + s · (block(x) − x), next to the undamped model's reply. Prewritten prompts: Chinese-auditing questions and
-two-hop factual prompts.
+Research demo: generate with Qwen3.6-27B while blocks are damped, x ← x + s · (block(x) − x): the blocks from a
+starting to an ending layer with one s (damped lens), or every block with its own tuned s_i (fine damped lens), next to
+the undamped model's reply. Prewritten prompts: Chinese-auditing questions and two-hop factual prompts.
 
 Deployed from a private GitHub repository by its `sync-to-hub` workflow; do not edit files here.

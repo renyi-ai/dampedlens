@@ -1,5 +1,5 @@
 """Check the real model outside the app (not deployed): load time, memory, speed, and every prewritten example (damped
-and original reply). Needs torch, transformers and the model, no Gradio; one GPU.
+and original reply; the Chinese-auditing ones also with the fine damped lens). Needs torch, transformers and the model, no Gradio; one GPU.
 
     CUDA_VISIBLE_DEVICES=1 python scripts/check_model.py [--sweep] [--no-causal-conv1d] [--no-fla]
 
@@ -74,11 +74,14 @@ if args.sweep:
         print(f"   {'original' if r is None else f'{r[0]:2d}-{r[1]} s={r[2]}':16s} {n}")
 else:
     for name, e in examples.EXAMPLES.items():
-        torch.cuda.reset_peak_memory_stats()
-        r = I.run(e["prompt"], e["format"], e["start"], e["end"], e["scale"], e["max_new_tokens"], e["decoding"] == "greedy", 0)
-        i = r["info"]
-        steps = max(i["damped"][1], i["original"][1])
-        print(f"\n== {name}\n   blocks {i['lo']}-{i['hi']} s={e['scale']}, prompt {i['prompt_tokens']} tokens, {i['seconds']:.1f} s for "
-              f"{steps} steps ({i['seconds'] / steps:.3f} s/step), GPU peak {torch.cuda.max_memory_allocated() / GiB:.1f} GiB\n"
-              f"   damped   [{i['damped'][0]}, {i['damped'][1]}]: {r['damped']!r}\n"
-              f"   original [{i['original'][0]}, {i['original'][1]}]: {r['original']!r}", flush=True)
+        for scales in [None] + [examples.FINE_SCALES] * (e["format"] == "chat"):  # Chinese auditing: also the fine lens
+            torch.cuda.reset_peak_memory_stats()
+            r = I.run(e["prompt"], e["format"], e["start"], e["end"], e["scale"], e["max_new_tokens"], e["decoding"] == "greedy",
+                      0, scales)
+            i = r["info"]
+            steps = max(i["damped"][1], i["original"][1])
+            lens = "fine damped lens" if i["fine"] else f"blocks {i['lo']}-{i['hi']} s={e['scale']}"
+            print(f"\n== {name}\n   {lens}, prompt {i['prompt_tokens']} tokens, {i['seconds']:.1f} s for "
+                  f"{steps} steps ({i['seconds'] / steps:.3f} s/step), GPU peak {torch.cuda.max_memory_allocated() / GiB:.1f} GiB\n"
+                  f"   damped   [{i['damped'][0]}, {i['damped'][1]}]: {r['damped']!r}\n"
+                  f"   original [{i['original'][0]}, {i['original'][1]}]: {r['original']!r}", flush=True)

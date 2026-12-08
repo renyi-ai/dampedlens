@@ -68,8 +68,9 @@ def limit(max_new_tokens):
 
 @gpu(reserve)
 def generate_ids(text, rows, max_new_tokens, greedy, seed):
-    """The rendered prompt, one batch row per entry of rows ((start, end, s) or None: the original model) -> (generated
-    ids per row, prompt tokens, seconds). Sampled as in the experiments (seeded), or greedy."""
+    """The rendered prompt, one batch row per entry of rows (as damping.weights: (start, end, s), a list of per-block
+    coefficients, or None for the original model) -> (generated ids per row, prompt tokens, seconds). Sampled as in the
+    experiments (seeded), or greedy."""
     ids = tok(text, add_special_tokens=False, return_tensors="pt").input_ids.to("cuda").repeat(len(rows), 1)
     P = ids.shape[1]
     damping.set(weights(N_LAYERS, rows).to("cuda"))
@@ -112,17 +113,21 @@ def check(prompt, fmt):
             return f"The prompt is too long: {n} tokens (at most {config.MAX_PROMPT_TOKENS})."
 
 
-def run(prompt, fmt, start, end, scale, max_new_tokens, greedy, seed):
+def run(prompt, fmt, start, end, scale, max_new_tokens, greedy, seed, scales=None):
     """The damped and the original model's reply to the prompt, from one batch -> dict damped, original (texts) and
-    info. The damped blocks are min(start, end) .. max(start, end), as in the experiments."""
+    info. Damped lens: blocks min(start, end) .. max(start, end) at scale, as in the experiments. With scales (one
+    coefficient per block) the fine damped lens instead; start, end and scale are then unused."""
     lo, hi = min(start, end), max(start, end)
     if MOCK:
         tag = "[MOCK OUTPUT: no model was run]"
         how = "greedy" if greedy else f"sampled, seed {seed}"
-        return dict(damped=f"{tag} Blocks {lo}-{hi} damped at s = {scale:g}; {how}; up to {max_new_tokens} new tokens. "
-                           f"Prompt ({fmt}): {prompt[:200]!r}",
+        lens = f"Blocks {lo}-{hi} damped at s = {scale:g}" if scales is None else f"Fine damped lens ({len(scales)} coefficients)"
+        return dict(damped=f"{tag} {lens}; {how}; up to {max_new_tokens} new tokens. Prompt ({fmt}): {prompt[:200]!r}",
                     original=f"{tag} The undamped model's reply would appear here.",
-                    info=dict(lo=lo, hi=hi, prompt_tokens=None, damped=("mock", 0), original=("mock", 0), seconds=0.0))
-    gen, P, seconds = generate_ids(render(prompt, fmt), [(lo, hi, scale), None], max_new_tokens, greedy, seed)
+                    info=dict(lo=lo, hi=hi, fine=scales is not None, prompt_tokens=None, damped=("mock", 0),
+                              original=("mock", 0), seconds=0.0))
+    row = (lo, hi, scale) if scales is None else list(scales)
+    gen, P, seconds = generate_ids(render(prompt, fmt), [row, None], max_new_tokens, greedy, seed)
     (d, *ds), (o, *os_) = [cut(g, max_new_tokens) for g in gen]
-    return dict(damped=d, original=o, info=dict(lo=lo, hi=hi, prompt_tokens=P, damped=ds, original=os_, seconds=seconds))
+    return dict(damped=d, original=o, info=dict(lo=lo, hi=hi, fine=scales is not None, prompt_tokens=P, damped=ds,
+                                                original=os_, seconds=seconds))

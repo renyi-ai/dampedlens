@@ -1,9 +1,10 @@
 """The project-specific processing: damped blocks, as in the dlens experiments (experiments/ca_damping.py, RowDamping
 with part "block", and its presence penalty).
 
-Block i in [start, end] (inclusive) computes  x <- x + s (block(x) - x)  instead of  x <- block(x),  x its input, at
-every token position (prompt and reply; the caches fill with damped states). s = 1 is the original model, s = 0 skips
-the blocks. The scale is per batch row, so the damped and the original reply come from one batched generate call."""
+Damped lens: block i in [start, end] (inclusive) computes  x <- x + s (block(x) - x)  instead of  x <- block(x),  x its
+input, at every token position (prompt and reply; the caches fill with damped states). s = 1 is the original model,
+s = 0 skips the blocks. Fine damped lens: the same with a coefficient s_i per block. The coefficients are per batch row,
+so the damped and the original reply come from one batched generate call."""
 
 import torch
 from transformers import LogitsProcessor
@@ -30,10 +31,13 @@ class Damping:
 
 
 def weights(n_blocks, rows):
-    """rows: per batch row (start, end, s), or None for the original model -> w [n_blocks, B] fp32."""
+    """rows: per batch row the damped lens (start, end, s), the fine damped lens (a list of n_blocks coefficients) or
+    None (the original model) -> w [n_blocks, B] fp32."""
     w = torch.ones(n_blocks, len(rows), dtype=torch.float32)
     for j, r in enumerate(rows):
-        if r is not None:
+        if isinstance(r, list):
+            w[:, j] = torch.tensor(r, dtype=torch.float32)
+        elif r is not None:
             w[r[0]:r[1] + 1, j] = r[2]
     return w
 

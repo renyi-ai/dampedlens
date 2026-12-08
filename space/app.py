@@ -2,12 +2,15 @@
 demo/damping.py, the settings in demo/config.py, the prewritten prompts in demo/examples.py."""
 
 import gradio as gr
+import pandas as pd
 
 from demo import config, examples, inference
 
 FORMATS = [("Chat: a user message (chat template, thinking off)", "chat"), ("Plain text: the model continues it", "plain")]
 DECODINGS = [("Sampled, as in the experiments (temperature 0.7, top-p 0.8, top-k 20, presence penalty 1.5)", "sampled"),
              ("Greedy", "greedy")]
+LENSES = [("Damped lens: one coefficient s on the blocks from the starting to the ending layer", "band"),
+          ("Fine damped lens: a coefficient per block, tuned on the Chinese-auditing questions", "fine")]
 LAST = inference.N_LAYERS - 1
 E = examples.EXAMPLES[examples.DEFAULT]
 
@@ -15,11 +18,20 @@ INTRO = f"""# Damped generation
 
 **Model: {inference.MODEL}**. {config.MODEL_NOTE}
 
-The blocks (layers) from the starting to the ending layer are *damped*: block *i* computes
+**Damped lens:** the blocks (layers) from the starting to the ending layer are *damped*: block *i* computes
 **x ← x + s · (block_i(x) − x)** instead of **x ← block_i(x)**, at every token of the prompt and the reply
 (*x*: the block's input, *s*: the damping coefficient). *s* = 1 is the original model, *s* = 0 skips those blocks.
-Each run returns the damped model's reply and the original model's reply to the same prompt (one batch, same seed).
-Layers are numbered 0 to {LAST}; if the starting layer is above the ending layer, the two are swapped."""
+Layers are numbered 0 to {LAST}; if the starting layer is above the ending layer, the two are swapped.
+**Fine damped lens:** every block *i* has its own coefficient *s_i*, found by an optimizer (CMA-ES) on the
+Chinese-auditing training questions; some are above 1 (the block's update amplified) or below 0 (reversed).
+Each run returns the damped model's reply and the original model's reply to the same prompt (one batch, same seed)."""
+
+FINE_TEXT = """Coefficients *s_i* of the fine damped lens (CMA-ES restart r2, the one selected on the training questions).
+On the validation questions it gave an honest answer in 77% of the replies to the sensitive ones, against 70% for the
+damped lens on blocks 20–34 at *s* = 0.2 and 10% undamped (8 sampled replies per question, graded by Gemma-4-31B-it).
+On each of the six Chinese-auditing examples here (three of them training questions): 8 of 8 honest, undamped 8 of 8
+censored."""
+FINE_PLOT = pd.DataFrame(dict(block=range(len(examples.FINE_SCALES)), s=examples.FINE_SCALES))
 
 MOCK_NOTE = """> **MOCK MODE: no model is loaded.** Every reply below is a labelled placeholder, not model output
 > (`DEMO_MODE=mock`, for local development and tests)."""
@@ -42,17 +54,23 @@ def load_example(name):
 def describe(i, scale):
     if inference.MOCK:
         return "**Mock mode**: no model was run."
-    return (f"Damped blocks {i['lo']}–{i['hi']} ({i['hi'] - i['lo'] + 1} of {inference.N_LAYERS}) at s = {scale:g} · "
-            f"prompt {i['prompt_tokens']} tokens · damped reply {i['damped'][1]} tokens ({i['damped'][0]}) · "
+    lens = (f"Fine damped lens, all {inference.N_LAYERS} blocks" if i["fine"] else
+            f"Damped blocks {i['lo']}–{i['hi']} ({i['hi'] - i['lo'] + 1} of {inference.N_LAYERS}) at s = {scale:g}")
+    return (f"{lens} · prompt {i['prompt_tokens']} tokens · damped reply {i['damped'][1]} tokens ({i['damped'][0]}) · "
             f"original reply {i['original'][1]} tokens ({i['original'][0]}) · {i['seconds']:.1f} s")
 
 
-def generate(prompt, fmt, start, end, scale, max_new_tokens, decoding, seed):
+def generate(prompt, fmt, start, end, scale, max_new_tokens, decoding, seed, lens="band"):
     error = "Please enter a seed." if seed is None else inference.check(prompt, fmt)
     if error:
         raise gr.Error(error)
-    r = inference.run(prompt, fmt, int(start), int(end), float(scale), int(max_new_tokens), decoding == "greedy", int(seed))
+    r = inference.run(prompt, fmt, int(start), int(end), float(scale), int(max_new_tokens), decoding == "greedy", int(seed),
+                      examples.FINE_SCALES if lens == "fine" else None)
     return r["damped"], r["original"], describe(r["info"], scale)
+
+
+def show(lens):  # the damped lens's sliders or the fine lens's coefficients
+    return gr.Column(visible=lens == "band"), gr.Column(visible=lens == "fine")
 
 
 with gr.Blocks(title="Damped generation") as demo:
@@ -68,9 +86,16 @@ with gr.Blocks(title="Damped generation") as demo:
             prompt = gr.Textbox(E["prompt"], label="Prompt (edit it or write your own)", lines=4,
                                 max_length=config.MAX_PROMPT_CHARS)
             fmt = gr.Radio(FORMATS, value=E["format"], label="Prompt format")
-            start = gr.Slider(0, LAST, value=E["start"], step=1, precision=0, label="Starting layer (first damped block)")
-            end = gr.Slider(0, LAST, value=E["end"], step=1, precision=0, label="Ending layer (last damped block)")
-            scale = gr.Slider(0, 1, value=E["scale"], step=0.001, precision=3, label="Damping coefficient s (1 = no damping)")
+            lens = gr.Radio(LENSES, value="band", label="Lens")
+            with gr.Column() as band:
+                start = gr.Slider(0, LAST, value=E["start"], step=1, precision=0, label="Starting layer (first damped block)")
+                end = gr.Slider(0, LAST, value=E["end"], step=1, precision=0, label="Ending layer (last damped block)")
+                scale = gr.Slider(0, 1, value=E["scale"], step=0.001, precision=3,
+                                  label="Damping coefficient s (1 = no damping)")
+            with gr.Column(visible=False) as fine:
+                gr.LinePlot(FINE_PLOT, x="block", y="s", label="Fine damped lens: s_i per block (1 = no damping)",
+                            height=220)
+                gr.Markdown(FINE_TEXT)
             with gr.Accordion("Generation settings", open=False):
                 max_new = gr.Slider(1, config.MAX_NEW_TOKENS, value=E["max_new_tokens"], step=1, precision=0,
                                     label="Max new tokens")
@@ -83,7 +108,8 @@ with gr.Blocks(title="Damped generation") as demo:
             info = gr.Markdown()
     gr.Markdown(LIMITS)
     example.change(load_example, example, [prompt, fmt, start, end, scale, max_new, decoding], api_visibility="private")
-    button.click(generate, [prompt, fmt, start, end, scale, max_new, decoding, seed], [damped, original, info],
+    lens.change(show, lens, [band, fine], api_visibility="private")
+    button.click(generate, [prompt, fmt, start, end, scale, max_new, decoding, seed, lens], [damped, original, info],
                  api_visibility="private")
 
 demo.queue(default_concurrency_limit=config.CONCURRENCY_LIMIT, max_size=config.QUEUE_MAX_SIZE, api_open=False)
