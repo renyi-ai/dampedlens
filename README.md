@@ -98,6 +98,7 @@ Settings → Variables and secrets):
 | `DEMO_PROFILE` | `space/demo/profile.py` | model profile: `qwen3.6-27b` or `qwen3-14b`; the deploy writes each Space's into `profile.py` |
 | `MODEL_ID`, `MODEL_REVISION` | the profile's (`Qwen/Qwen3.6-27B` `1cda14d…`; `Qwen/Qwen3-14B` `40c0698…`) | Hub model and revision (or a local folder) |
 | `MODEL_NOTE` | the profile's | shown on the page after the model's name |
+| `BLOG_POST_URL` | empty | the blog post on the research, linked under the model line in both Spaces; empty shows a "coming soon" placeholder |
 | `GPU_SIZE` | the profile's (`xlarge`; `large`) | ZeroGPU size: `xlarge` (96 GB) for bf16 Qwen3.6-27B (51 GiB); `large` (48 GB) holds Qwen3-14B (27.5 GiB) or the FP8 option (28.5 GiB) |
 | `GPU_SECONDS_BASE`, `GPU_SECONDS_PER_TOKEN`, `GPU_SECONDS_MAX` | 20, 0.15, 120 | GPU time reserved per request: base + per token × max new tokens, capped |
 | `GPU_SECONDS_MARGIN` | 10 | the generation stops this long before the reservation ends (the reply so far is kept) |

@@ -15,9 +15,14 @@ LENSES = [("Damped lens: one coefficient s on the blocks from the starting to th
 LAST = inference.N_LAYERS - 1
 E = examples.EXAMPLES[examples.DEFAULT]
 
+BLOG = (f"**Blog post:** [the research behind this demo]({config.BLOG_POST_URL})" if config.BLOG_POST_URL else
+        "**Blog post:** a blog post on the research behind this demo is coming soon.")
+
 INTRO = f"""# Damped generation
 
 **Model: {inference.MODEL}**. {config.MODEL_NOTE}
+
+{BLOG}
 
 **Damped lens:** the blocks (layers) from the starting to the ending layer are *damped*: block *i* computes
 **x ← x + s · (block_i(x) − x)** instead of **x ← block_i(x)**, at every token of the prompt and the reply

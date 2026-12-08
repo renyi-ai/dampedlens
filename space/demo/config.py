@@ -40,6 +40,8 @@ PROFILE = env("DEMO_PROFILE", profile.PROFILE)
 MODEL_ID = env("MODEL_ID", PROFILES[PROFILE]["model_id"])
 MODEL_REVISION = env("MODEL_REVISION", PROFILES[PROFILE]["revision"])
 MODEL_NOTE = env("MODEL_NOTE", PROFILES[PROFILE]["note"])  # shown after the model's name (Markdown)
+# The blog post on the research behind the demo, linked at the top of the page in every Space; empty: a placeholder.
+BLOG_POST_URL = env("BLOG_POST_URL", "")
 MOCK_N_LAYERS = PROFILES[PROFILE]["n_layers"]  # mock mode shows the profile's layer range; real mode reads the model's
 GPU_SIZE = env("GPU_SIZE", PROFILES[PROFILE]["gpu_size"])
 
