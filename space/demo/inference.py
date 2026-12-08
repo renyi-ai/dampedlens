@@ -15,6 +15,13 @@ ZEROGPU = not MOCK and os.environ.get("SPACES_ZERO_GPU", "").lower() in ("1", "t
 MODEL = f"{config.MODEL_ID} (revision {config.MODEL_REVISION[:7]})"
 
 if not MOCK:
+    # Triton keeps autotuning results in memory unless asked to cache them on disk, and ZeroGPU runs each call in a fresh
+    # forked worker: without this the FP8 matmul kernel would re-tune its shapes on every request (compiled kernels are
+    # cached on disk anyway).
+    os.environ.setdefault("TRITON_CACHE_AUTOTUNING", "1")
+    # FP8 matmuls: the Triton kernel everywhere, the one the Space's GPU (sm_120) gets anyway. On sm_90 / sm_100
+    # transformers would JIT-compile DeepGEMM instead, which needs nvcc and a writable ~/.deep_gemm.
+    os.environ.setdefault("TRANSFORMERS_DISABLE_DEEPGEMM_LINEAR", "1")
     if ZEROGPU:
         import spaces  # before torch initialises CUDA
     import torch
@@ -23,18 +30,21 @@ if not MOCK:
     from demo.damping import Damping, Presence, weights
 
     # cuDNN attention builds an execution plan for every new key length, cached per thread; ZeroGPU runs each call in a
-    # fresh thread of a forked worker, so every decode step would build one (dlens experiments/decode_speed.py: 2.8 vs
-    # 14 tok/s). The research web app turns it off too; SDPA then uses flash attention.
+    # fresh thread of a forked worker, so every decode step would build one (dlens experiments/decode_speed.py on
+    # Qwen3.6-27B: 2.8 vs 14 tok/s). The research web app turns it off too; SDPA then uses flash attention.
     torch.backends.cuda.enable_cudnn_sdp(False)
     t = time.time()
     tok = transformers.AutoTokenizer.from_pretrained(config.MODEL_ID, revision=config.MODEL_REVISION)
-    model = transformers.AutoModelForImageTextToText.from_pretrained(  # as the experiments load it (a VLM checkpoint)
-        config.MODEL_ID, revision=config.MODEL_REVISION, dtype=torch.bfloat16).to("cuda").eval()
+    arch = transformers.AutoConfig.from_pretrained(config.MODEL_ID, revision=config.MODEL_REVISION).architectures[0]
+    auto = (transformers.AutoModelForImageTextToText if arch.endswith("ForConditionalGeneration")  # as dlens models/llms.py:
+            else transformers.AutoModelForCausalLM)                                               # Qwen3.6 is a VLM checkpoint
+    model = auto.from_pretrained(config.MODEL_ID, revision=config.MODEL_REVISION, dtype=torch.bfloat16).to("cuda").eval()
     blocks = getattr(model.model, "language_model", model.model).layers
     damping = Damping(blocks)
     EOS = set(model.generation_config.eos_token_id)
     N_LAYERS = len(blocks)
-    print(f"loaded {MODEL}: {N_LAYERS} blocks, {time.time() - t:.0f} s", flush=True)
+    FP8 = sum(p.numel() for p in model.parameters() if p.dtype == torch.float8_e4m3fn)  # 0 if an FP8 checkpoint got dequantized
+    print(f"loaded {MODEL}: {N_LAYERS} blocks, {FP8 / 1e9:.1f}B parameters in FP8, {time.time() - t:.0f} s", flush=True)
 else:
     N_LAYERS = config.MOCK_N_LAYERS
 print(f"mode {config.DEMO_MODE}, ZeroGPU {ZEROGPU} (size {config.GPU_SIZE}); Space resources: "

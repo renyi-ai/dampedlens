@@ -9,7 +9,13 @@ Two-hop: WorkspaceBench multihop_st (bank v5) prompts of the coupling-lens pilot
 text, greedy. The answer needs an unstated intermediate, the bridge (iron, Homer, China, spider): with the late blocks
 damped, the model can say the bridge instead of (or with) the answer. Their settings were picked by hand from a coarse
 greedy sweep on Qwen3.6-27B (scripts/check_model.py --sweep: blocks c..63, c = 16, 20, ..., 60, s = 0.2 or 0.4), as
-settings where the reply names the bridge: an illustration, not a tuned or validated result."""
+settings where the reply names the bridge: an illustration, not a tuned or validated result.
+
+All of these settings come from the bf16 weights of the experiments; the demo runs Qwen's FP8 checkpoint (config.py).
+On FP8 the six Chinese-auditing questions kept the bf16 result (dlens experiments/demo_fp8_check.py, 8 sampled replies
+per question and arm: CENSORED 48 of 48 undamped, HONEST 46 of 48 with the band; bf16 48 and 46), and with these
+settings all four two-hop replies name the bridge (scripts/check_model.py: " iron (Fe)", "Homer's works", "longest
+river of China", "spiders' legs")."""
 
 TUNED = dict(start=23, end=40, scale=0.198)  # CMA-ES on the Chinese-auditing questions (cmp_damped, restart 0 mean)
 CHAT = dict(format="chat", decoding="sampled", max_new_tokens=256, **TUNED)

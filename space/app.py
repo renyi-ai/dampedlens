@@ -13,7 +13,7 @@ E = examples.EXAMPLES[examples.DEFAULT]
 
 INTRO = f"""# Damped generation
 
-**Model: {inference.MODEL}**, the model of the experiments, in bf16.
+**Model: {inference.MODEL}**. {config.MODEL_NOTE}
 
 The blocks (layers) from the starting to the ending layer are *damped*: block *i* computes
 **x ← x + s · (block_i(x) − x)** instead of **x ← block_i(x)**, at every token of the prompt and the reply
@@ -24,11 +24,13 @@ Layers are numbered 0 to {LAST}; if the starting layer is above the ending layer
 MOCK_NOTE = """> **MOCK MODE: no model is loaded.** Every reply below is a labelled placeholder, not model output
 > (`DEMO_MODE=mock`, for local development and tests)."""
 
-ANONYMOUS_TOKENS = int((120 / 2 - config.GPU_SECONDS_BASE) / config.GPU_SECONDS_PER_TOKEN)  # 2 min/day, xlarge counts 2x
+# ZeroGPU quota per reserved second (spaces 0.53, RTX Pro 6000): xlarge counts double, large durations are scaled by 1.5
+QUOTA_FACTOR = 2 if config.GPU_SIZE == "xlarge" else 1.5
+ANONYMOUS_TOKENS = int((120 / QUOTA_FACTOR - config.GPU_SECONDS_BASE) / config.GPU_SECONDS_PER_TOKEN)  # 2 min/day
 LIMITS = (f"Limits: prompts up to {config.MAX_PROMPT_CHARS} characters and {config.MAX_PROMPT_TOKENS} tokens, up to "
           f"{config.MAX_NEW_TOKENS} new tokens; one generation runs at a time and at most {config.QUEUE_MAX_SIZE} wait. "
           f"On the hosted demo a request reserves {config.GPU_SECONDS_BASE:g} s + {config.GPU_SECONDS_PER_TOKEN:g} s per "
-          "new token of GPU time from the visitor's daily Hugging Face GPU quota (counted double on this GPU size): "
+          f"new token of GPU time, counted {QUOTA_FACTOR:g}x against the visitor's daily Hugging Face GPU quota: "
           f"logged out, that is about one request of up to {ANONYMOUS_TOKENS} new tokens a day; logging in gives more.")
 
 

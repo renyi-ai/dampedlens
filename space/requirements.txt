@@ -1,6 +1,9 @@
 # Installed on top of the Space's Gradio (sdk_version in README.md) and, on ZeroGPU hardware, its preinstalled `spaces`.
 # The versions of the dlens experiments' container; torch 2.12.1 is on ZeroGPU's supported list. causal-conv1d (a
 # compiled extension) is left out: without it the decode speed was the same (scripts/check_model.py --no-causal-conv1d).
+# kernels: transformers runs the FP8 checkpoint's matmuls with a Triton kernel it fetches from the Hub
+# (kernels-community/finegrained-fp8); 0.18.x is the range transformers 5.23 accepts.
 torch==2.12.1
 transformers==5.23.0
 flash-linear-attention==0.6.0
+kernels==0.18.3
