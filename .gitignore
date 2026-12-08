@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Secrets and local settings: never committed, never deployed
+.env
+.env.*
+*.token
+.huggingface/
+
+# Logs, caches, notebooks, weights and data
+*.log
+.cache/
+.gradio/
+flagged/
+*.ipynb
+.ipynb_checkpoints/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.gguf
+data/
+outputs/

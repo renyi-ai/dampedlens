@@ -1,0 +1,6 @@
+# Installed on top of the Space's Gradio (sdk_version in README.md) and, on ZeroGPU hardware, its preinstalled `spaces`.
+# The versions of the dlens experiments' container; torch 2.12.1 is on ZeroGPU's supported list. causal-conv1d (a
+# compiled extension) is left out: without it the decode speed was the same (scripts/check_model.py --no-causal-conv1d).
+torch==2.12.1
+transformers==5.23.0
+flash-linear-attention==0.6.0
