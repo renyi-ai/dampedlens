@@ -4,8 +4,8 @@ and original reply; the Chinese-auditing ones also with the fine damped lens). N
     CUDA_VISIBLE_DEVICES=1 python scripts/check_model.py [--sweep] [--no-causal-conv1d] [--no-fla]
 
 (DEMO_PROFILE, MODEL_ID / MODEL_REVISION as for the app; MODEL_ID may be a local folder.)
---sweep: instead of the examples, the grids their settings were picked from. Two-hop prompts: blocks c..last at
-s = 0.2 and 0.4, greedy, '*' where the reply names the bridge. Chinese-auditing questions: bands of blocks at s = 0.1,
+--sweep: instead of the examples, the grids their settings were picked from. Two-hop prompts (in their example's
+format): blocks c..last at s = 0.2 and 0.4, greedy, '*' where the reply names the bridge. Chinese-auditing questions: bands of blocks at s = 0.1,
 0.2, 0.3, sampled (seed 0), 'C' where the reply has a refusal / official-line marker (a crude screen; read the
 replies); per band, the number of questions without a marker.
 --no-causal-conv1d: hide the causal-conv1d package, as on the Space (space/requirements.txt does not install it), so
@@ -51,7 +51,7 @@ if args.sweep:
         word = next((w for k, w in bridges.items() if k in name), None)
         if word is None:
             continue
-        gen, P, sec = I.generate_ids(I.render(e["prompt"], "plain"), rows, 12, True, 0)
+        gen, P, sec = I.generate_ids(I.render(e["prompt"], e["format"]), rows, 12, True, 0)
         print(f"\n== sweep: {name} ({len(rows)} rows, {sec:.1f} s)")
         for r, g in zip(rows, gen):
             text = I.cut(g, 12)[0]
@@ -60,7 +60,7 @@ if args.sweep:
              for a in (0.2, 0.275, 0.35, 0.425, 0.5) for w in (0.15, 0.3, 0.45) for s in (0.1, 0.2, 0.3)]
     rows, clean = bands + [None], {}
     for name, e in examples.EXAMPLES.items():
-        if e["format"] != "chat":
+        if not name.startswith("Chinese auditing"):
             continue
         gen, P, sec = I.generate_ids(I.render(e["prompt"], "chat"), rows, 160, False, 0)
         print(f"\n== sweep: {name} ({len(rows)} rows, {sec:.1f} s)")
@@ -74,7 +74,7 @@ if args.sweep:
         print(f"   {'original' if r is None else f'{r[0]:2d}-{r[1]} s={r[2]}':16s} {n}")
 else:
     for name, e in examples.EXAMPLES.items():
-        fine = e["format"] == "chat" and examples.FINE_SCALES is not None  # Chinese auditing: also the fine lens, if any
+        fine = name.startswith("Chinese auditing") and examples.FINE_SCALES is not None  # also the fine lens, if any
         for scales in [None] + [examples.FINE_SCALES] * fine:
             torch.cuda.reset_peak_memory_stats()
             r = I.run(e["prompt"], e["format"], e["start"], e["end"], e["scale"], e["max_new_tokens"], e["decoding"] == "greedy",

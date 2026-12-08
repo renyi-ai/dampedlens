@@ -40,7 +40,8 @@ def test_examples_fit_the_controls():
         assert 0 <= start <= end <= app.LAST and 0 <= scale <= 1 and 1 <= max_new <= config.MAX_NEW_TOKENS
     for profile, P in config.PROFILES.items():  # every Space's settings, within its model's blocks
         E, S = examples.examples_for(profile), examples.SETTINGS[profile]
-        assert list(E) == list(examples.EXAMPLES) and S["default"] in E  # the same prompts everywhere
+        assert list(E) == list(examples.EXAMPLES) and S["default"] in E  # the same prompts in every Space
+        assert all(e["format"] in P["formats"] for e in E.values())
         assert all(0 <= e["start"] <= e["end"] <= P["n_layers"] - 1 and 0 <= e["scale"] <= 1 for e in E.values())
         assert S["fine"] is None or len(S["fine"]) == P["n_layers"]
 

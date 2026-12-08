@@ -29,12 +29,14 @@ DEMO_MODE = env("DEMO_MODE", "real")
 PROFILES = {
     "qwen3.6-27b": dict(
         model_id="Qwen/Qwen3.6-27B", revision="1cda14dd71a3f47115850eb790f416f165da1cb5", gpu_size="xlarge", n_layers=64,
+        formats=("chat", "plain"),
         note="The model of the experiments, with the same weights (Hub revision) and precision (bf16)."),
     "qwen3-14b": dict(
         model_id="Qwen/Qwen3-14B", revision="40c069824f4251a91eefaf281ebe4c544efd3e18", gpu_size="large", n_layers=40,
-        note="A smaller model than the experiments' Qwen3.6-27B (dense, 40 blocks, bf16). Its example settings were "
-             "picked by hand from a small sweep, and it already answers most of the Chinese-auditing questions without "
-             "damping."),
+        formats=("chat",),  # instruction mode only: every prompt a chat message, thinking off
+        note="A smaller model than the experiments' Qwen3.6-27B (dense, 40 blocks, bf16), in instruction mode: every "
+             "prompt is sent as a chat message, thinking off. Its example settings were picked by hand from a small "
+             "sweep, and it already answers most of the Chinese-auditing questions without damping."),
 }
 PROFILE = env("DEMO_PROFILE", profile.PROFILE)
 MODEL_ID = env("MODEL_ID", PROFILES[PROFILE]["model_id"])
@@ -44,6 +46,7 @@ MODEL_NOTE = env("MODEL_NOTE", PROFILES[PROFILE]["note"])  # shown after the mod
 BLOG_POST_URL = env("BLOG_POST_URL", "")
 MOCK_N_LAYERS = PROFILES[PROFILE]["n_layers"]  # mock mode shows the profile's layer range; real mode reads the model's
 GPU_SIZE = env("GPU_SIZE", PROFILES[PROFILE]["gpu_size"])
+FORMATS = PROFILES[PROFILE]["formats"]  # prompt formats offered: chat (the chat template) and/or plain (raw text)
 
 # Reserved GPU time of a request: GPU_SECONDS_BASE + GPU_SECONDS_PER_TOKEN * max new tokens, at most GPU_SECONDS_MAX.
 # The generation itself stops GPU_SECONDS_MARGIN before the reservation ends (GPU attach before it, return after it),

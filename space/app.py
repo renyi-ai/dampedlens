@@ -6,7 +6,8 @@ import pandas as pd
 
 from demo import config, examples, inference
 
-FORMATS = [("Chat: a user message (chat template, thinking off)", "chat"), ("Plain text: the model continues it", "plain")]
+FORMATS = [(label, v) for label, v in [("Chat: a user message (chat template, thinking off)", "chat"),
+                                       ("Plain text: the model continues it", "plain")] if v in config.FORMATS]
 DECODINGS = [("Sampled, as in the experiments (temperature 0.7, top-p 0.8, top-k 20, presence penalty 1.5)", "sampled"),
              ("Greedy", "greedy")]
 FINE = examples.FINE_SCALES is not None  # the profile has a fine damped lens

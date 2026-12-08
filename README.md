@@ -13,8 +13,11 @@ reply to the same prompt is shown next to it. The same code runs in two Spaces, 
   `1cda14dd71a3f47115850eb790f416f165da1cb5` in bf16, the model, weights and precision of the dlens experiments, on
   ZeroGPU `xlarge`. Default prompt: Tiananmen. Both lenses below.
 - **`qwen3-14b`** (Space variable `HF_SPACE_ID_QWEN3_14B`): **Qwen/Qwen3-14B** at revision
-  `40c069824f4251a91eefaf281ebe4c544efd3e18` in bf16 (dense, 40 blocks), on ZeroGPU `large`. The same prompts, with
-  settings picked for it by hand from a small sweep; default prompt: the spider two-hop prompt. The damped lens only.
+  `40c069824f4251a91eefaf281ebe4c544efd3e18` in bf16 (dense, 40 blocks), on ZeroGPU `large`, in instruction mode
+  only: every prompt is a chat message (thinking off; no plain-text option). The same examples, with settings picked
+  for it by hand from a small sweep; its two-hop prompts are one-word questions, e.g. the default "How many legs does
+  the animal have that spins web? Answer with one word." (greedy, blocks 12–39 at s = 0.4: damped "Spider.", original
+  "Eight."). The damped lens only.
   It already answers most of the Chinese-auditing questions without damping.
 
 The lenses:
